@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="API.Semaforo/API.Semaforo.csproj" />
+  <Project Path="Datos.Semaforo/Datos.Semaforo.csproj" />
+  <Project Path="Objetos.Semaforo/Objetos.Semaforo.csproj" />
+</Solution>

@@ -1,0 +1,989 @@
+
+!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Semáforo Inteligente — Panel de Sensores</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;500;600;700&family=Exo+2:wght@300;400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #050a0e;
+    --panel: #0b141c;
+    --panel2: #0f1e2b;
+    --border: #1a3a52;
+    --green: #00e5a0;
+    --green-dim: #00703f;
+    --yellow: #f5c542;
+    --red: #ff3b5c;
+    --blue: #29b6f6;
+    --cyan: #00e5ff;
+    --text: #c8e6f5;
+    --muted: #4a7a99;
+    --font-mono: 'Share Tech Mono', monospace;
+    --font-ui: 'Rajdhani', sans-serif;
+    --font-head: 'Exo 2', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-ui);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── Grid scanlines background ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background:
+      repeating-linear-gradient(0deg, transparent, transparent 39px, rgba(0,229,160,0.03) 39px, rgba(0,229,160,0.03) 40px),
+      repeating-linear-gradient(90deg, transparent, transparent 39px, rgba(0,229,160,0.03) 39px, rgba(0,229,160,0.03) 40px);
+    pointer-events: none; z-index: 0;
+  }
+
+  /* ── Header ── */
+  header {
+    position: relative; z-index: 10;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 32px;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(180deg, rgba(0,229,160,0.06) 0%, transparent 100%);
+  }
+
+  .logo {
+    display: flex; align-items: center; gap: 14px;
+  }
+
+  .semaforo-icon {
+    width: 36px; height: 80px;
+    background: #0f1e2b;
+    border: 2px solid var(--border);
+    border-radius: 20px;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: space-evenly;
+    padding: 6px;
+    box-shadow: 0 0 12px rgba(0,229,160,0.2);
+  }
+
+  .light {
+    width: 14px; height: 14px; border-radius: 50%;
+    transition: all 0.4s;
+  }
+  .light.r { background: var(--red); box-shadow: 0 0 8px var(--red); animation: pulse-r 2s infinite; }
+  .light.y { background: #333; }
+  .light.g { background: #333; }
+
+  @keyframes pulse-r {
+    0%,100% { opacity:1; } 50% { opacity:0.4; }
+  }
+
+  .logo-text h1 {
+    font-family: var(--font-head);
+    font-size: 22px; font-weight: 800;
+    letter-spacing: 2px; text-transform: uppercase;
+    color: #fff;
+  }
+  .logo-text span {
+    font-family: var(--font-mono);
+    font-size: 11px; color: var(--green);
+    letter-spacing: 3px;
+  }
+
+  .header-right {
+    display: flex; align-items: center; gap: 20px;
+  }
+
+  .api-status {
+    display: flex; align-items: center; gap: 8px;
+    font-family: var(--font-mono); font-size: 12px;
+    color: var(--muted);
+  }
+
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--muted);
+  }
+  .dot.online { background: var(--green); box-shadow: 0 0 6px var(--green); animation: blink 2s infinite; }
+  .dot.offline { background: var(--red); }
+
+  @keyframes blink { 0%,100%{opacity:1;} 50%{opacity:0.3;} }
+
+  .base-url-input {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    color: var(--cyan);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    padding: 6px 12px;
+    border-radius: 4px;
+    width: 260px;
+    outline: none;
+
+    transition: border-color 0.2s;
+  }
+  .base-url-input:focus { border-color: var(--green); }
+
+  /* ── Nav tabs ── */
+  nav {
+    position: relative; z-index: 10;
+    display: flex; gap: 2px;
+    padding: 12px 32px 0;
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+  }
+
+  .tab {
+    padding: 10px 22px;
+    font-family: var(--font-ui);
+    font-size: 14px; font-weight: 600;
+    letter-spacing: 1px; text-transform: uppercase;
+    color: var(--muted);
+    border: none; background: none;
+    cursor: pointer; border-radius: 6px 6px 0 0;
+    border-bottom: 2px solid transparent;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+  .tab:hover { color: var(--text); background: rgba(255,255,255,0.04); }
+  .tab.active { color: var(--green); border-bottom-color: var(--green); background: rgba(0,229,160,0.07); }
+
+  .tab .badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 18px; height: 18px; border-radius: 50%;
+    font-size: 10px; font-family: var(--font-mono);
+    background: var(--border); color: var(--muted);
+    margin-left: 6px;
+  }
+  .tab.active .badge { background: var(--green-dim); color: var(--green); }
+
+  /* ── Main content ── */
+  main {
+    position: relative; z-index: 1;
+    padding: 28px 32px;
+  }
+
+  .section { display: none; }
+  .section.active { display: block; }
+
+  /* ── Toolbar ── */
+  .toolbar {
+    display: flex; align-items: center; gap: 12px;
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+  }
+
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 9px 20px;
+    font-family: var(--font-ui); font-size: 13px;
+    font-weight: 600; letter-spacing: 1px; text-transform: uppercase;
+    border: none; border-radius: 4px; cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .btn-primary {
+    background: linear-gradient(135deg, var(--green-dim), var(--green));
+    color: #001a0f;
+    box-shadow: 0 0 16px rgba(0,229,160,0.25);
+  }
+  .btn-primary:hover { box-shadow: 0 0 24px rgba(0,229,160,0.5); transform: translateY(-1px); }
+
+  .btn-outline {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+  .btn-outline:hover { border-color: var(--cyan); color: var(--cyan); }
+
+  .btn-danger {
+    background: rgba(255,59,92,0.15);
+    border: 1px solid rgba(255,59,92,0.4);
+    color: var(--red);
+  }
+  .btn-danger:hover { background: rgba(255,59,92,0.25); }
+
+  .btn-sm { padding: 5px 12px; font-size: 11px; }
+
+  /* ── Cards grid ── */
+  .cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 16px;
+  }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    transition: all 0.3s;
+    animation: fadeIn 0.4s ease both;
+  }
+  .card:hover { border-color: var(--green-dim); box-shadow: 0 0 20px rgba(0,229,160,0.08); }
+
+  @keyframes fadeIn {
+    from { opacity:0; transform: translateY(12px); }
+    to { opacity:1; transform: translateY(0); }
+  }
+
+  .card-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 18px;
+    background: var(--panel2);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .card-id {
+    font-family: var(--font-mono); font-size: 11px;
+    color: var(--muted);
+  }
+
+  .card-name {
+    font-family: var(--font-head); font-size: 16px;
+    font-weight: 700; color: #fff;
+    letter-spacing: 1px;
+  }
+
+  .status-badge {
+    padding: 3px 10px; border-radius: 20px;
+    font-family: var(--font-mono); font-size: 11px;
+    font-weight: 600; text-transform: uppercase; letter-spacing: 1px;
+  }
+  .status-Normal  { background: rgba(0,229,160,0.15); color: var(--green); border: 1px solid var(--green-dim); }
+  .status-Alerta  { background: rgba(245,197,66,0.15); color: var(--yellow); border: 1px solid rgba(245,197,66,0.4); }
+  .status-Critico { background: rgba(255,59,92,0.15);  color: var(--red);    border: 1px solid rgba(255,59,92,0.4); }
+
+  .card-body { padding: 16px 18px; }
+
+  .field-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 6px 0;
+    border-bottom: 1px solid rgba(26,58,82,0.5);
+  }
+  .field-row:last-child { border-bottom: none; }
+
+  .field-label {
+    font-size: 12px; color: var(--muted);
+    letter-spacing: 0.5px;
+  }
+
+  .field-value {
+    font-family: var(--font-mono); font-size: 13px;
+    color: var(--cyan);
+    text-align: right;
+  }
+
+  .field-value.bool-true  { color: var(--green); }
+  .field-value.bool-false { color: var(--red); }
+
+  .card-footer {
+    display: flex; gap: 8px;
+    padding: 12px 18px;
+    background: rgba(0,0,0,0.2);
+    border-top: 1px solid var(--border);
+  }
+
+  /* ── Modal ── */
+  .modal-overlay {
+    display: none; position: fixed; inset: 0;
+    background: rgba(0,0,0,0.8);
+    backdrop-filter: blur(4px);
+    z-index: 100;
+    align-items: center; justify-content: center;
+  }
+  .modal-overlay.open { display: flex; }
+
+  .modal {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    width: 520px; max-width: 95vw;
+    max-height: 90vh; overflow-y: auto;
+    box-shadow: 0 0 60px rgba(0,229,160,0.15);
+    animation: modalIn 0.25s ease;
+  }
+  @keyframes modalIn {
+    from { opacity:0; transform:scale(0.95); }
+    to { opacity:1; transform:scale(1); }
+  }
+
+  .modal-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 18px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel2);
+    border-radius: 10px 10px 0 0;
+  }
+
+  .modal-title {
+    font-family: var(--font-head); font-size: 18px;
+    font-weight: 700; color: #fff; letter-spacing: 1px;
+  }
+
+  .modal-close {
+    background: none; border: none; color: var(--muted);
+    font-size: 22px; cursor: pointer; line-height: 1;
+    transition: color 0.2s;
+  }
+  .modal-close:hover { color: var(--red); }
+
+  .modal-body { padding: 24px; }
+
+  .form-group { margin-bottom: 16px; }
+
+  .form-label {
+    display: block; margin-bottom: 6px;
+    font-size: 12px; font-weight: 600;
+    letter-spacing: 1px; text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .form-input, .form-select {
+    width: 100%;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--font-mono); font-size: 13px;
+    padding: 10px 14px;
+    border-radius: 4px; outline: none;
+    transition: border-color 0.2s;
+  }
+  .form-input:focus, .form-select:focus { border-color: var(--green); color: var(--cyan); }
+
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+  .modal-footer {
+    display: flex; gap: 10px; justify-content: flex-end;
+    padding: 18px 24px;
+    border-top: 1px solid var(--border);
+    background: var(--panel2);
+    border-radius: 0 0 10px 10px;
+  }
+
+  /* ── Toast ── */
+  #toast-container {
+    position: fixed; bottom: 24px; right: 24px;
+    z-index: 200; display: flex; flex-direction: column; gap: 10px;
+  }
+
+  .toast {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px; padding: 12px 20px;
+    font-family: var(--font-mono); font-size: 13px;
+    display: flex; align-items: center; gap: 10px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+    animation: toastIn 0.3s ease;
+    max-width: 360px;
+  }
+  @keyframes toastIn { from{opacity:0;transform:translateX(20px);} to{opacity:1;transform:translateX(0);} }
+
+  .toast.success { border-left: 3px solid var(--green); }
+  .toast.error   { border-left: 3px solid var(--red); }
+  .toast.info    { border-left: 3px solid var(--cyan); }
+
+  /* ── Empty state ── */
+  .empty-state {
+    text-align: center; padding: 60px 20px;
+    color: var(--muted);
+  }
+  .empty-state .icon { font-size: 48px; margin-bottom: 16px; opacity: 0.4; }
+  .empty-state p { font-size: 14px; }
+
+  /* ── Loading ── */
+  .loading {
+    display: flex; align-items: center; justify-content: center;
+    padding: 60px 20px; gap: 12px;
+    font-family: var(--font-mono); font-size: 13px; color: var(--muted);
+  }
+
+  .spinner {
+    width: 20px; height: 20px;
+    border: 2px solid var(--border);
+    border-top-color: var(--green);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Aktif badge ── */
+  .activo-badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-family: var(--font-mono); font-size: 11px;
+  }
+  .activo-badge::before {
+    content: ''; width: 6px; height: 6px; border-radius: 50%;
+  }
+  .activo-true::before  { background: var(--green); box-shadow: 0 0 4px var(--green); }
+  .activo-false::before { background: var(--muted); }
+
+  /* ── Stat bar at top ── */
+  .stats-bar {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;
+    margin-bottom: 24px;
+  }
+  .stat-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px; padding: 16px 20px;
+  }
+  .stat-label { font-size: 11px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; }
+  .stat-value { font-family: var(--font-head); font-size: 32px; font-weight: 800; color: #fff; margin-top: 4px; }
+  .stat-value.green { color: var(--green); }
+  .stat-value.yellow { color: var(--yellow); }
+  .stat-value.red { color: var(--red); }
+
+  select option { background: var(--panel); }
+
+  @media (max-width: 700px) {
+    header { padding: 12px 16px; }
+    main { padding: 16px; }
+    nav { padding: 8px 16px 0; }
+    .stats-bar { grid-template-columns: 1fr 1fr; }
+    .form-row { grid-template-columns: 1fr; }
+    .base-url-input { width: 180px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="semaforo-icon">
+      <div class="light r" id="light-r"></div>
+      <div class="light y" id="light-y"></div>
+      <div class="light g" id="light-g"></div>
+    </div>
+    <div class="logo-text">
+      <h1>SemáforoNet</h1>
+      <span>PANEL DE CONTROL — SENSORES</span>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="api-status">
+      <div class="dot" id="status-dot"></div>
+      <span id="status-text">Verificando...</span>
+    </div>
+    <input type="hidden" id="base-url" value="https://localhost:7083" />
+  </div>
+</header>
+
+<!-- NAV -->
+<nav>
+  <button class="tab active" data-sensor="sensorproximidad" onclick="switchTab(this)">
+    📡 Proximidad <span class="badge" id="badge-sensorproximidad">—</span>
+  </button>
+  <button class="tab" data-sensor="sensorcamara" onclick="switchTab(this)">
+    📷 Cámara <span class="badge" id="badge-sensorcamara">—</span>
+  </button>
+  <button class="tab" data-sensor="sensorinfrarojo" onclick="switchTab(this)">
+    🌡️ Infrarrojo <span class="badge" id="badge-sensorinfrarojo">—</span>
+  </button>
+  <button class="tab" data-sensor="sensormovimiento" onclick="switchTab(this)">
+    🏃 Movimiento <span class="badge" id="badge-sensormovimiento">—</span>
+  </button>
+  <button class="tab" data-sensor="sensorpresencia" onclick="switchTab(this)">
+    👥 Presencia <span class="badge" id="badge-sensorpresencia">—</span>
+  </button>
+</nav>
+
+<!-- MAIN -->
+<main>
+  <!-- Stats bar -->
+  <div class="stats-bar">
+    <div class="stat-card">
+      <div class="stat-label">Total Sensores</div>
+      <div class="stat-value green" id="stat-total">—</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Activos</div>
+      <div class="stat-value green" id="stat-activos">—</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">En Alerta</div>
+      <div class="stat-value yellow" id="stat-alerta">—</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Críticos</div>
+      <div class="stat-value red" id="stat-critico">—</div>
+    </div>
+  </div>
+
+  <!-- Each sensor section -->
+  <div id="section-sensorproximidad" class="section active">
+    <div class="toolbar">
+      <button class="btn btn-primary" onclick="openCreate('sensorproximidad')">＋ Nuevo Sensor</button>
+      <button class="btn btn-outline" onclick="loadSensors('sensorproximidad')">↺ Actualizar</button>
+    </div>
+    <div id="cards-sensorproximidad" class="cards-grid"></div>
+  </div>
+
+  <div id="section-sensorcamara" class="section">
+    <div class="toolbar">
+      <button class="btn btn-primary" onclick="openCreate('sensorcamara')">＋ Nueva Cámara</button>
+      <button class="btn btn-outline" onclick="loadSensors('sensorcamara')">↺ Actualizar</button>
+    </div>
+    <div id="cards-sensorcamara" class="cards-grid"></div>
+  </div>
+
+  <div id="section-sensorinfrarojo" class="section">
+    <div class="toolbar">
+      <button class="btn btn-primary" onclick="openCreate('sensorinfrarojo')">＋ Nuevo Sensor</button>
+      <button class="btn btn-outline" onclick="loadSensors('sensorinfrarojo')">↺ Actualizar</button>
+    </div>
+    <div id="cards-sensorinfrarojo" class="cards-grid"></div>
+  </div>
+
+  <div id="section-sensormovimiento" class="section">
+    <div class="toolbar">
+      <button class="btn btn-primary" onclick="openCreate('sensormovimiento')">＋ Nuevo Sensor</button>
+      <button class="btn btn-outline" onclick="loadSensors('sensormovimiento')">↺ Actualizar</button>
+    </div>
+    <div id="cards-sensormovimiento" class="cards-grid"></div>
+  </div>
+
+  <div id="section-sensorpresencia" class="section">
+    <div class="toolbar">
+      <button class="btn btn-primary" onclick="openCreate('sensorpresencia')">＋ Nuevo Sensor</button>
+      <button class="btn btn-outline" onclick="loadSensors('sensorpresencia')">↺ Actualizar</button>
+    </div>
+    <div id="cards-sensorpresencia" class="cards-grid"></div>
+  </div>
+</main>
+
+<!-- MODAL -->
+<div class="modal-overlay" id="modal-overlay" onclick="closeModalOnBg(event)">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title" id="modal-title">Nuevo Sensor</span>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal()">Cancelar</button>
+      <button class="btn btn-primary" onclick="submitForm()">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div id="toast-container"></div>
+
+<script>
+// ─── State ───
+let currentSensor = 'sensorproximidad';
+let editingId = null;
+
+// ─── API ───
+function baseUrl() {
+  return document.getElementById('base-url').value.replace(/\/$/, '');
+}
+
+async function apiFetch(path, opts = {}) {
+  const res = await fetch(baseUrl() + path, {
+    headers: { 'Content-Type': 'application/json', ...opts.headers },
+    ...opts
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (res.status === 204) return null;
+  return res.json();
+}
+
+// ─── Toast ───
+function toast(msg, type = 'info') {
+  const c = document.getElementById('toast-container');
+  const t = document.createElement('div');
+  t.className = `toast ${type}`;
+  const icons = { success:'✓', error:'✗', info:'ℹ' };
+  t.innerHTML = `<span>${icons[type]}</span><span>${msg}</span>`;
+  c.appendChild(t);
+  setTimeout(() => t.remove(), 3500);
+}
+
+// ─── Tab switching ───
+function switchTab(btn) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  btn.classList.add('active');
+  currentSensor = btn.dataset.sensor;
+  document.getElementById(`section-${currentSensor}`).classList.add('active');
+  loadSensors(currentSensor);
+}
+
+// ─── Sensor config ───
+const SENSORS = {
+  sensorproximidad: {
+    label: 'Sensor de Proximidad',
+    fields: [
+      { key:'nombre', label:'Nombre', type:'text' },
+      { key:'ubicacion', label:'Ubicación', type:'text' },
+      { key:'activo', label:'Activo', type:'bool' },
+      { key:'estado', label:'Estado', type:'select', opts:['Normal','Alerta','Critico'] },
+      { key:'distanciaCm', label:'Distancia (cm)', type:'number' },
+      { key:'umbralAlertalCm', label:'Umbral Alerta (cm)', type:'number' },
+      { key:'tipoDeteccion', label:'Tipo Detección', type:'select', opts:['Ultrasonico','Infrarrojo','Laser'] },
+    ]
+  },
+  sensorcamara: {
+    label: 'Sensor Cámara',
+    fields: [
+      { key:'nombre', label:'Nombre', type:'text' },
+      { key:'ubicacion', label:'Ubicación', type:'text' },
+      { key:'activo', label:'Activo', type:'bool' },
+      { key:'estado', label:'Estado', type:'select', opts:['Normal','Alerta','Critico'] },
+      { key:'resolucion', label:'Resolución (MP)', type:'number' },
+      { key:'fps', label:'FPS', type:'number' },
+      { key:'visionNocturna', label:'Visión Nocturna', type:'bool' },
+      { key:'vehiculosDetectados', label:'Vehículos Detectados', type:'number' },
+      { key:'urlStream', label:'URL Stream', type:'text' },
+    ]
+  },
+  sensorinfrarojo: {
+    label: 'Sensor Infrarrojo',
+    fields: [
+      { key:'nombre', label:'Nombre', type:'text' },
+      { key:'ubicacion', label:'Ubicación', type:'text' },
+      { key:'activo', label:'Activo', type:'bool' },
+      { key:'estado', label:'Estado', type:'select', opts:['Normal','Alerta','Critico'] },
+      { key:'temperaturaC', label:'Temperatura (°C)', type:'number' },
+      { key:'rangoMetros', label:'Rango (m)', type:'number' },
+      { key:'objetoDetectado', label:'Objeto Detectado', type:'bool' },
+      { key:'longitudOndaNm', label:'Longitud Onda (nm)', type:'number' },
+    ]
+  },
+  sensormovimiento: {
+    label: 'Sensor Movimiento',
+    fields: [
+      { key:'nombre', label:'Nombre', type:'text' },
+      { key:'ubicacion', label:'Ubicación', type:'text' },
+      { key:'activo', label:'Activo', type:'bool' },
+      { key:'estado', label:'Estado', type:'select', opts:['Normal','Alerta','Critico'] },
+      { key:'movimientoDetectado', label:'Movimiento Detectado', type:'bool' },
+      { key:'velocidadKmh', label:'Velocidad (km/h)', type:'number' },
+      { key:'anguloDeteccionGrados', label:'Ángulo Detección (°)', type:'number' },
+      { key:'sensibilidadNivel', label:'Sensibilidad (1-10)', type:'number' },
+    ]
+  },
+  sensorpresencia: {
+    label: 'Sensor Presencia',
+    fields: [
+      { key:'nombre', label:'Nombre', type:'text' },
+      { key:'ubicacion', label:'Ubicación', type:'text' },
+      { key:'activo', label:'Activo', type:'bool' },
+      { key:'estado', label:'Estado', type:'select', opts:['Normal','Alerta','Critico'] },
+      { key:'presenciaDetectada', label:'Presencia Detectada', type:'bool' },
+      { key:'cantidadPersonas', label:'Cantidad Personas', type:'number' },
+      { key:'areaCoberturaMt2', label:'Área Cobertura (m²)', type:'number' },
+      { key:'tipoPresencia', label:'Tipo Presencia', type:'select', opts:['Peatonal','Vehicular','Mixta'] },
+      { key:'tiempoPresenciaSegundos', label:'Tiempo Presencia (s)', type:'number' },
+    ]
+  }
+};
+
+// ─── Display label helpers ───
+const DISPLAY_LABELS = {
+  distanciaCm: 'Distancia', umbralAlertalCm: 'Umbral Alerta',
+  tipoDeteccion: 'Tipo', resolucion: 'Resolución MP', fps: 'FPS',
+  visionNocturna: 'Visión Nocturna', vehiculosDetectados: 'Vehículos',
+  urlStream: 'Stream URL', temperaturaC: 'Temperatura °C', rangoMetros: 'Rango m',
+  objetoDetectado: 'Objeto Detectado', longitudOndaNm: 'Onda nm',
+  movimientoDetectado: 'Movimiento', velocidadKmh: 'Velocidad km/h',
+  anguloDeteccionGrados: 'Ángulo °', sensibilidadNivel: 'Sensibilidad',
+  presenciaDetectada: 'Presencia', cantidadPersonas: 'Personas',
+  areaCoberturaMt2: 'Área m²', tipoPresencia: 'Tipo', tiempoPresenciaSegundos: 'Tiempo s',
+  ubicacion: 'Ubicación', fechaRegistro: 'Registro', idSensor: 'ID'
+};
+
+function fmtVal(key, val) {
+  if (val === null || val === undefined) return '—';
+  if (typeof val === 'boolean') {
+    return `<span class="field-value ${val ? 'bool-true' : 'bool-false'}">${val ? '✓ Sí' : '✗ No'}</span>`;
+  }
+  if (typeof val === 'number') return `<span class="field-value">${val}</span>`;
+  if (typeof val === 'string' && val.includes('T')) {
+    try {
+      const d = new Date(val);
+      return `<span class="field-value">${d.toLocaleDateString('es-CO')}</span>`;
+    } catch {}
+  }
+  return `<span class="field-value">${val}</span>`;
+}
+
+// ─── Load sensors ───
+async function loadSensors(sensor) {
+  const container = document.getElementById(`cards-${sensor}`);
+  container.innerHTML = `<div class="loading"><div class="spinner"></div><span>Cargando datos...</span></div>`;
+  container.style.gridColumn = '1/-1';
+
+  try {
+    const data = await apiFetch(`/api/${sensor}`);
+    container.style.gridColumn = '';
+    renderCards(sensor, data);
+    document.getElementById(`badge-${sensor}`).textContent = data.length;
+    updateStats(sensor, data);
+    setOnline(true);
+  } catch (e) {
+    container.innerHTML = `
+      <div class="empty-state" style="grid-column:1/-1">
+        <div class="icon">⚡</div>
+        <p>No se pudo conectar a la API.<br>Verifica que la URL base sea correcta y que CORS esté habilitado.</p>
+        <br><code style="font-family:var(--font-mono);font-size:12px;color:var(--red)">${e.message}</code>
+      </div>`;
+    setOnline(false);
+  }
+}
+
+function setOnline(v) {
+  const dot = document.getElementById('status-dot');
+  const txt = document.getElementById('status-text');
+  dot.className = 'dot ' + (v ? 'online' : 'offline');
+  txt.textContent = v ? 'API Online' : 'API Offline';
+}
+
+function updateStats(sensor, data) {
+  if (sensor !== currentSensor) return;
+  document.getElementById('stat-total').textContent = data.length;
+  document.getElementById('stat-activos').textContent = data.filter(d => d.activo).length;
+  document.getElementById('stat-alerta').textContent = data.filter(d => d.estado === 'Alerta').length;
+  document.getElementById('stat-critico').textContent = data.filter(d => d.estado === 'Critico').length;
+}
+
+// ─── Render cards ───
+function renderCards(sensor, data) {
+  const container = document.getElementById(`cards-${sensor}`);
+  if (!data.length) {
+    container.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><div class="icon">📭</div><p>No hay sensores registrados.</p></div>`;
+    return;
+  }
+
+  const cfg = SENSORS[sensor];
+  // Keys to show in card (skip id, nombre, ubicacion, activo, estado — shown in header)
+  const skipKeys = new Set(['idSensor','nombre','ubicacion','activo','estado','fechaRegistro']);
+
+  container.innerHTML = data.map((item, i) => {
+    const extraFields = cfg.fields
+      .filter(f => !skipKeys.has(f.key))
+      .map(f => {
+        const val = item[f.key];
+        const label = DISPLAY_LABELS[f.key] || f.label;
+        const valHtml = fmtVal(f.key, val);
+        return `<div class="field-row"><span class="field-label">${label}</span>${valHtml}</div>`;
+      }).join('');
+
+    const activoClass = item.activo ? 'activo-true' : 'activo-false';
+    const activoText = item.activo ? 'Activo' : 'Inactivo';
+    const statusClass = `status-${item.estado || 'Normal'}`;
+
+    return `
+      <div class="card" style="animation-delay:${i * 0.05}s">
+        <div class="card-header">
+          <div>
+            <div class="card-id">#${item.idSensor} · <span class="activo-badge ${activoClass}">${activoText}</span></div>
+            <div class="card-name">${item.nombre}</div>
+            <div class="field-label" style="margin-top:3px">${item.ubicacion}</div>
+          </div>
+          <span class="status-badge ${statusClass}">${item.estado || 'Normal'}</span>
+        </div>
+        <div class="card-body">
+          <div class="field-row">
+            <span class="field-label">Registrado</span>
+            <span class="field-value">${new Date(item.fechaRegistro).toLocaleDateString('es-CO')}</span>
+          </div>
+          ${extraFields}
+        </div>
+        <div class="card-footer">
+          <button class="btn btn-outline btn-sm" onclick="openEdit('${sensor}', ${item.idSensor})">✏ Editar</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteSensor('${sensor}', ${item.idSensor}, '${item.nombre}')">🗑 Eliminar</button>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+// ─── Modal ───
+function buildForm(sensor, data = {}) {
+  const cfg = SENSORS[sensor];
+  const fields = cfg.fields;
+
+  // Group in pairs for two-column layout
+  let html = '';
+  let i = 0;
+  while (i < fields.length) {
+    const f = fields[i];
+    const f2 = fields[i+1];
+
+    if (f.type === 'bool') {
+      html += `<div class="form-group">
+        <label class="form-label">${f.label}</label>
+        <select class="form-select" id="f-${f.key}">
+          <option value="true" ${data[f.key] === true ? 'selected' : ''}>✓ Sí</option>
+          <option value="false" ${data[f.key] === false ? 'selected' : ''}>✗ No</option>
+        </select>
+      </div>`;
+      if (f2 && f2.type === 'bool') {
+        html += `<div class="form-group">
+          <label class="form-label">${f2.label}</label>
+          <select class="form-select" id="f-${f2.key}">
+            <option value="true" ${data[f2.key] === true ? 'selected' : ''}>✓ Sí</option>
+            <option value="false" ${data[f2.key] === false ? 'selected' : ''}>✗ No</option>
+          </select>
+        </div>`;
+        i += 2; continue;
+      }
+      i++; continue;
+    }
+
+    if (f.type === 'select') {
+      html += `<div class="form-group">
+        <label class="form-label">${f.label}</label>
+        <select class="form-select" id="f-${f.key}">
+          ${f.opts.map(o => `<option value="${o}" ${data[f.key] === o ? 'selected' : ''}>${o}</option>`).join('')}
+        </select>
+      </div>`;
+      i++; continue;
+    }
+
+    // text or number — pair in row
+    if (f2 && (f2.type === 'text' || f2.type === 'number')) {
+      html += `<div class="form-row">
+        <div class="form-group">
+          <label class="form-label">${f.label}</label>
+          <input class="form-input" id="f-${f.key}" type="${f.type === 'number' ? 'number' : 'text'}" step="any" value="${data[f.key] ?? ''}">
+        </div>
+        <div class="form-group">
+          <label class="form-label">${f2.label}</label>
+          <input class="form-input" id="f-${f2.key}" type="${f2.type === 'number' ? 'number' : 'text'}" step="any" value="${data[f2.key] ?? ''}">
+        </div>
+      </div>`;
+      i += 2; continue;
+    }
+
+    html += `<div class="form-group">
+      <label class="form-label">${f.label}</label>
+      <input class="form-input" id="f-${f.key}" type="${f.type === 'number' ? 'number' : 'text'}" step="any" value="${data[f.key] ?? ''}">
+    </div>`;
+    i++;
+  }
+  return html;
+}
+
+function openCreate(sensor) {
+  editingId = null;
+  const cfg = SENSORS[sensor];
+  document.getElementById('modal-title').textContent = `＋ Nuevo ${cfg.label}`;
+  document.getElementById('modal-body').innerHTML = buildForm(sensor);
+  document.getElementById('modal-overlay').classList.add('open');
+}
+
+async function openEdit(sensor, id) {
+  editingId = id;
+  const cfg = SENSORS[sensor];
+  document.getElementById('modal-title').textContent = `✏ Editar ${cfg.label} #${id}`;
+  document.getElementById('modal-body').innerHTML = `<div class="loading"><div class="spinner"></div><span>Cargando...</span></div>`;
+  document.getElementById('modal-overlay').classList.add('open');
+
+  try {
+    const data = await apiFetch(`/api/${sensor}/${id}`);
+    document.getElementById('modal-body').innerHTML = buildForm(sensor, data);
+  } catch (e) {
+    toast('Error al cargar sensor: ' + e.message, 'error');
+    closeModal();
+  }
+}
+
+function closeModal() {
+  document.getElementById('modal-overlay').classList.remove('open');
+  editingId = null;
+}
+
+function closeModalOnBg(e) {
+  if (e.target === document.getElementById('modal-overlay')) closeModal();
+}
+
+async function submitForm() {
+  const sensor = currentSensor;
+  const cfg = SENSORS[sensor];
+  const body = {};
+
+  for (const f of cfg.fields) {
+    const el = document.getElementById(`f-${f.key}`);
+    if (!el) continue;
+    if (f.type === 'bool') {
+      body[f.key] = el.value === 'true';
+    } else if (f.type === 'number') {
+      body[f.key] = el.value === '' ? 0 : parseFloat(el.value);
+    } else {
+      body[f.key] = el.value;
+    }
+  }
+
+  try {
+    if (editingId) {
+      await apiFetch(`/api/${sensor}/${editingId}`, { method: 'PUT', body: JSON.stringify(body) });
+      toast('Sensor actualizado correctamente', 'success');
+    } else {
+      await apiFetch(`/api/${sensor}`, { method: 'POST', body: JSON.stringify(body) });
+      toast('Sensor creado correctamente', 'success');
+    }
+    closeModal();
+    loadSensors(sensor);
+  } catch (e) {
+    toast('Error al guardar: ' + e.message, 'error');
+  }
+}
+
+async function deleteSensor(sensor, id, nombre) {
+  if (!confirm(`¿Eliminar "${nombre}" (ID ${id})?`)) return;
+  try {
+    await apiFetch(`/api/${sensor}/${id}`, { method: 'DELETE' });
+    toast(`"${nombre}" eliminado`, 'success');
+    loadSensors(sensor);
+  } catch (e) {
+    toast('Error al eliminar: ' + e.message, 'error');
+  }
+}
+
+// ─── Semáforo light animation ───
+function animateLights() {
+  const r = document.getElementById('light-r');
+  const y = document.getElementById('light-y');
+  const g = document.getElementById('light-g');
+  const off = '#0a1a28';
+  const seq = [
+    [true,false,false,4000],
+    [false,true,false,1500],
+    [false,false,true,4000],
+    [false,true,false,1500],
+  ];
+  let idx = 0;
+  function step() {
+    const [rv,yv,gv,delay] = seq[idx % seq.length];
+    r.style.background = rv ? 'var(--red)' : off;
+    r.style.boxShadow = rv ? '0 0 10px var(--red)' : 'none';
+    y.style.background = yv ? 'var(--yellow)' : off;
+    y.style.boxShadow = yv ? '0 0 10px var(--yellow)' : 'none';
+    g.style.background = gv ? 'var(--green)' : off;
+    g.style.boxShadow = gv ? '0 0 10px var(--green)' : 'none';
+    r.style.animation = 'none';
+    idx++;
+    setTimeout(step, delay);
+  }
+  step();
+}
+
+// ─── Base URL change ───
+document.getElementById('base-url').addEventListener('change', () => {
+  loadSensors(currentSensor);
+});
+
+// ─── Init ───
+animateLights();
+loadSensors('sensorproximidad');
+</script>
+</body>
+</html>
+

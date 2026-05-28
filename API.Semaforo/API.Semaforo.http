@@ -1,0 +1,6 @@
+@API.Semaforo_HostAddress = http://localhost:5172
+
+GET {{API.Semaforo_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
